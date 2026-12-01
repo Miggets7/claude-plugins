@@ -1,5 +1,6 @@
 """Draft, translate, write and check the what's-new texts."""
 import json
+import re
 import subprocess
 import tempfile
 from collections.abc import Callable
@@ -57,11 +58,20 @@ def tone_reference(root: Path) -> str:
 
 
 _STORE_NAMES = {"android": "Android", "ios": "iOS"}
+_STORES = {"android": "Google Play", "ios": "the App Store"}
+# Names of the other platform, which a store's text must never show.
+_FORBIDDEN_NAMES = {"android": ("iOS", "iPadOS", "iPhone", "iPad"), "ios": ("Android",)}
+
+
+def _forbidden_pattern(names: tuple[str, ...]) -> re.Pattern:
+    # No trailing boundary, so plurals such as "iPads" count too.
+    return re.compile(r"\b(?:" + "|".join(sorted(names, key=len, reverse=True)) + ")", re.IGNORECASE)
 
 
 def draft(commits: list[str], reference: str, platforms: list[str], ask: Ask) -> str:
     names = [_STORE_NAMES[platform] for platform in sorted(platforms)]
     released_on = " and ".join(names) if len(names) > 1 else f"{names[0]} only"
+    forbidden = sorted({name for platform in platforms for name in _FORBIDDEN_NAMES[platform]})
     prompt = f"""You write the "What's new" text that the App Store and Google Play show for a new \
 version of a mobile app.
 
@@ -70,6 +80,8 @@ Write the text for this release from the commit messages below. This version is 
 
 Rules:
 - Leave out changes that only affect a platform this version is not released on.
+- Never mention {", ".join(forbidden)}. The App Store text must not name Android and the Google \
+Play text must not name Apple platforms. Describe such a change without naming the platform.
 - Do not put a version number in the text, even if the earlier texts have one. The stores show it.
 - Mention only changes a person using the app would notice. Leave out build tooling, CI, \
 refactoring, tests, code review tooling, dependency updates and documentation.
@@ -176,5 +188,8 @@ def validate(root: Path, targets: dict[Path, tuple[str, int]]) -> None:
             problems.append(f"{path} is missing or empty")
         elif len(text) > limit:
             problems.append(f"{path} has {len(text)} characters, the limit is {limit}")
+        platform = path.parts[1]  # metadata/<platform>/..., as targets() builds it
+        if found := _forbidden_pattern(_FORBIDDEN_NAMES[platform]).search(text):
+            problems.append(f"{path} mentions {found.group()}, which {_STORES[platform]} must not show")
     if problems:
         raise ReleaseError("what's-new texts need fixing: " + "; ".join(problems))

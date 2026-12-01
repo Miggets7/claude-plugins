@@ -107,6 +107,20 @@ class DraftTest(NotesTest):
 
         self.assertIn("released on Android and iOS", ask.calls[0][0])
 
+    def test_draft_prompt_forbids_the_names_of_the_other_store(self):
+        ask = FakeAsk(reply={"text": "Fixes."})
+
+        notes.draft(["Fix iPad layout"], "", ["android"], ask)
+
+        self.assertIn("Never mention iOS, iPad, iPadOS, iPhone.", ask.calls[0][0])
+
+    def test_draft_prompt_for_both_platforms_forbids_every_platform_name(self):
+        ask = FakeAsk(reply={"text": "Fixes."})
+
+        notes.draft(["Fix crash on start"], "", ["android", "ios"], ask)
+
+        self.assertIn("Never mention Android, iOS, iPad, iPadOS, iPhone.", ask.calls[0][0])
+
     def test_empty_draft_is_an_error(self):
         with self.assertRaisesRegex(ReleaseError, "empty"):
             notes.draft(["Fix"], "", ["android"], FakeAsk(reply={"text": "  "}))
@@ -171,3 +185,26 @@ class WriteAndValidateTest(NotesTest):
 
         with self.assertRaisesRegex(ReleaseError, "nl-NL.*empty"):
             notes.validate(self.root, self.targets)
+
+    def test_validate_rejects_android_in_app_store_text(self):
+        notes.write_all(self.root, "x", {"en-US": "x", "nl-NL": "y"}, self.targets)
+        (self.root / "metadata/ios/nl-NL/release_notes.txt").write_text("Sneller op ANDROID en iPhone.")
+
+        expected = r"ios/nl-NL/release_notes\.txt mentions ANDROID.*App Store"
+        with self.assertRaisesRegex(ReleaseError, expected) as raised:
+            notes.validate(self.root, self.targets)
+        self.assertNotIn("iPhone", str(raised.exception))
+
+    def test_validate_rejects_apple_platform_names_in_google_play_text(self):
+        notes.write_all(self.root, "x", {"en-US": "x", "nl-NL": "y"}, self.targets)
+        (self.root / "metadata/android/en-US/changelogs/20.txt").write_text("Better layout on iPads.")
+
+        with self.assertRaisesRegex(ReleaseError, r"android/en-US/changelogs/20\.txt mentions iPad.*Google Play"):
+            notes.validate(self.root, self.targets)
+
+    def test_validate_accepts_own_platform_names_and_words_that_merely_contain_one(self):
+        notes.write_all(self.root, "x", {"en-US": "x", "nl-NL": "y"}, self.targets)
+        (self.root / "metadata/ios/en-US/release_notes.txt").write_text("Better layout on iPad.")
+        (self.root / "metadata/android/en-US/changelogs/20.txt").write_text("Works on Android 15. Adios bugs.")
+
+        notes.validate(self.root, self.targets)

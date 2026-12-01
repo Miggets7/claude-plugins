@@ -116,6 +116,9 @@ deleted releases, and the tool cannot see those.
 - Text length: 500 characters per language on Google Play, 4000 on the App Store. A file over the
   limit is named; shorten it by hand, or shorten `metadata/whats_new.txt` and run
   `release translate`.
+- Platform names: the App Store text must not mention Android, and the Google Play text must not
+  mention iOS, iPadOS, iPhone or iPad. A file that does is named; reword `metadata/whats_new.txt`
+  and run `release translate`.
 - A command that exits 0 but prints a line starting with `ERROR:` counts as failed. The Kotlin CLI
   does that.
 - The contents of the key files are never read by the tool, passed as arguments or printed.
