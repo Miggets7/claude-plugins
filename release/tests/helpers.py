@@ -17,7 +17,9 @@ class TempDirTest(unittest.TestCase):
 
     def copy_fixture(self, name: str) -> Path:
         target = self.tmp / name
-        shutil.copytree(FIXTURES / name, target)
+        # shutil.copy gives the copies a fresh mtime. The default copy2 would keep the checkout's,
+        # and tests that compare file ages would then depend on how long ago the repo was cloned.
+        shutil.copytree(FIXTURES / name, target, copy_function=shutil.copy)
         return target
 
 
@@ -114,7 +116,7 @@ class ReleaseRepoTest(GitRepoTest):
         self.enterContext(contextlib.redirect_stdout(io.StringIO()))
         self.config = Config("KEYID12345", "issuer-id", self.tmp / "key.p8", self.tmp / "play.json")
 
-        shutil.copytree(FIXTURES / "toolchain_plist", self.repo, dirs_exist_ok=True)
+        shutil.copytree(FIXTURES / "toolchain_plist", self.repo, dirs_exist_ok=True, copy_function=shutil.copy)
         for locale in ("en-US", "nl-NL"):
             self.write(f"metadata/ios/{locale}/release_notes.txt", "Old text.")
             self.write(f"metadata/android/{locale}/changelogs/19.txt", "Old text.")
