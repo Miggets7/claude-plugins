@@ -65,7 +65,7 @@ def _ios_target(xcodeproj: Path) -> IosTarget:
         name_file=plist if _plist_has_literal(plist, "CFBundleShortVersionString") else pbxproj,
         build_file=plist if _plist_has_literal(plist, "CFBundleVersion") else pbxproj,
         xcodeproj=xcodeproj,
-        bundle_id=_single(pbxproj, r'\bPRODUCT_BUNDLE_IDENTIFIER = "?([^";]+)"?;'),
+        bundle_id=_app_bundle_id(pbxproj),
         team_id=_single(pbxproj, r'\bDEVELOPMENT_TEAM = "?([^";]+)"?;'),
     )
 
@@ -76,6 +76,18 @@ def _plist_has_literal(plist: Path, key: str) -> bool:
         return False
     match = re.search(rf"<key>{key}</key>\s*<string>([^<]*)</string>", plist.read_text())
     return match is not None and "$(" not in match.group(1)
+
+
+def _app_bundle_id(pbxproj: Path) -> str:
+    """The app's bundle id. Test targets take the app's id plus a suffix (Xcode makes
+    com.example.appTests), so an id that extends another one in the project is left out."""
+    pattern = r'\bPRODUCT_BUNDLE_IDENTIFIER = "?([^";]+)"?;'
+    values = set(re.findall(pattern, pbxproj.read_text(), flags=re.MULTILINE))
+    apps = {v for v in values if not any(v != other and v.startswith(other) for other in values)}
+    if len(apps) != 1:
+        found = ", ".join(sorted(values)) or "nothing"
+        raise ReleaseError(f"{pbxproj}: expected one value for /{pattern}/, found {found}")
+    return apps.pop()
 
 
 def _single(path: Path, pattern: str) -> str:
