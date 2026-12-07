@@ -58,3 +58,12 @@ class DetectTest(TempDirTest):
 
         with self.assertRaisesRegex(ReleaseError, "PRODUCT_BUNDLE_IDENTIFIER"):
             detect(root)
+
+    def test_bundle_id_of_a_test_target_is_ignored(self):
+        root = self.copy_fixture("xcode")
+        pbxproj = root / "Demo.xcodeproj/project.pbxproj"
+        pbxproj.write_text(
+            pbxproj.read_text() + "\n\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = com.example.xcodeappTests;\n"
+        )
+
+        self.assertEqual(detect(root).ios.bundle_id, "com.example.xcodeapp")
